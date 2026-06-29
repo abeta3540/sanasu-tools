@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>サナースツール</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --sw:    230px;
+      --black: #111;
+      --b2:    #1c1c1c;
+      --red:   #CC0000;
+      --gold:  #FFCE00;
+      --txt:   #f0f0f0;
+      --mut:   #999;
+      --ln:    rgba(255,255,255,.09);
+    }
+    html, body { height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; }
+    body { display: flex; background: var(--black); color: var(--txt); }
+
+    /* ── App Sidebar ── */
+    .app-sb {
+      width: var(--sw); min-width: var(--sw); height: 100vh;
+      background: var(--b2); border-right: 1px solid var(--ln);
+      display: flex; flex-direction: column; overflow: hidden; z-index: 20;
+    }
+    .flag-bar { display: flex; height: 5px; }
+    .flag-bar span:nth-child(1) { flex:1; background:#333; }
+    .flag-bar span:nth-child(2) { flex:1; background:var(--red); }
+    .flag-bar span:nth-child(3) { flex:1; background:var(--gold); }
+    .brand-inner { padding: 15px 18px 13px; border-bottom: 1px solid var(--ln); }
+    .brand-name { font-size: 16px; font-weight: 800; letter-spacing: .03em; }
+    .app-nav { flex: 1; padding: 10px 8px; overflow-y: auto; }
+    .nl { font-size: 10px; font-weight: 700; letter-spacing: .1em; color: var(--mut); text-transform: uppercase; padding: 10px 8px 5px; }
+    .nb {
+      display: flex; align-items: center; gap: 9px; padding: 10px;
+      border-radius: 10px; cursor: pointer; font-size: 13px; font-weight: 500;
+      color: var(--txt); border: none; background: transparent; width: 100%;
+      text-align: left; transition: background .14s; line-height: 1.35;
+    }
+    .nb:hover { background: rgba(255,206,0,.08); }
+    .nb.active { background: rgba(255,206,0,.13); color: var(--gold); font-weight: 700; }
+    .nb.active .ni { opacity: 1; }
+    .ni { font-size: 17px; width: 22px; text-align: center; opacity: .65; flex-shrink: 0; }
+    .nt { flex: 1; }
+    .nc { font-size: 10px; background: rgba(204,0,0,.25); color: #ff7070; border-radius: 999px; padding: 2px 7px; font-weight: 700; }
+    .app-footer { padding: 12px 18px; border-top: 1px solid var(--ln); font-size: 11px; color: var(--mut); line-height: 1.7; }
+
+    /* ── Content area ── */
+    .content { flex: 1; height: 100vh; position: relative; overflow: hidden; }
+
+    /* Views — all stacked, shown/hidden */
+    .view { position: absolute; inset: 0; display: none; }
+    .view.active { display: flex; }
+
+    /* ── Home ── */
+    #view-home { align-items: center; justify-content: center; padding: 40px; background: var(--black); flex-direction: column; }
+    .home-title { font-size: 28px; font-weight: 900; color: var(--gold); letter-spacing: .03em; margin-bottom: 30px; }
+    .home-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 540px; width: 100%; }
+    .home-card {
+      background: var(--b2); border: 1px solid var(--ln); border-radius: 20px;
+      padding: 24px 20px; cursor: pointer;
+      transition: border-color .2s, transform .15s, box-shadow .2s;
+    }
+    .home-card:hover { border-color: var(--red); transform: translateY(-2px); box-shadow: 0 10px 28px rgba(204,0,0,.18); }
+    .hci { font-size: 32px; margin-bottom: 12px; }
+    .hct { font-size: 15px; font-weight: 700; margin-bottom: 6px; }
+    .hcd { font-size: 12px; color: var(--mut); line-height: 1.65; }
+
+    /* ── Map view layout：左右分割 ── */
+    .map-view { flex-direction: row; }
+
+    /* Left panel */
+    .mp {
+      width: 340px; min-width: 340px; height: 100%;
+      background: #f8f7f2; border-right: 2px solid #d0ccc0;
+      display: flex; flex-direction: column; overflow: hidden; color: #1f2937;
+    }
+    .mph { padding: 12px 13px 10px; border-bottom: 1px solid #e0dbd0; background: #fff; }
+    .mpht { font-size: 13px; font-weight: 800; margin-bottom: 8px; color: #111; }
+    .mpc { display: flex; flex-direction: column; gap: 6px; }
+    .mpc input, .mpc select {
+      width: 100%; padding: 8px 10px; border: 1px solid #ddd8ce;
+      border-radius: 9px; font-size: 13px; background: #fff; color: #1f2937;
+    }
+    .ms { padding: 8px 13px; font-size: 12px; background: #f0efe8; border-bottom: 1px solid #e0dbd0; color: #6b7280; line-height: 1.6; }
+    .ms b { color: #1f2937; }
+    .mpb { flex: 1; overflow-y: auto; }
+
+    /* Stats for case */
+    .stats-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; padding: 9px 12px; border-bottom: 1px solid #e0dbd0; background: #fff; }
+    .sb { border: 1px solid #e0dbd0; border-radius: 11px; padding: 8px 4px; text-align: center; }
+    .sn { font-size: 20px; font-weight: 800; color: #134e4a; display: block; }
+    .sl { font-size: 11px; color: #6b7280; display: block; }
+
+    /* Product table */
+    .ptbl { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .ptbl th { position: sticky; top: 0; background: #fbf8ef; padding: 7px 8px; text-align: left; font-weight: 700; border-bottom: 1px solid #e8e3d8; z-index: 1; color: #374151; }
+    .ptbl td { padding: 7px 8px; border-bottom: 1px solid #f0ede3; vertical-align: top; }
+    .ptbl tr:hover td { background: #fff8e6; cursor: pointer; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 999px; background: #e5f0ea; font-size: 10px; margin: 1px 1px 0 0; white-space: nowrap; color: #1a3a2a; }
+
+    /* Case cards */
+    .case-cards { display: flex; flex-direction: column; gap: 7px; padding: 9px; }
+    .cc {
+      background: #fff; border: 1px solid #e0dbd0; border-radius: 13px;
+      padding: 10px 11px; cursor: pointer; transition: border-color .15s, box-shadow .15s;
+    }
+    .cc:hover { border-color: #CC0000; box-shadow: 0 4px 12px rgba(204,0,0,.1); }
+    .cct { font-size: 13px; font-weight: 700; margin-bottom: 3px; color: #111; line-height: 1.3; }
+    .ccm { font-size: 11px; color: #6b7280; line-height: 1.5; }
+
+    /* Map area */
+    .map-area { flex: 1; position: relative; height: 100%; }
+    #prodMap, #caseMap { position: absolute; inset: 0; }
+
+    /* Leaflet popup overrides */
+    .popup-title { font-weight: 800; font-size: 14px; margin-bottom: 5px; color: #111; }
+    .popup-row { font-size: 12px; margin: 3px 0; line-height: 1.5; }
+    .popup-row b { color: #334155; }
+    .popup-link {
+      display: inline-block; margin-top: 8px; color: #1466a5;
+      text-decoration: none; font-weight: 700; font-size: 12px;
+      padding: 4px 10px; background: #e8f0fe; border-radius: 6px;
+    }
+    .popup-link:hover { background: #d0e3fc; }
+
+    /* Map markers */
+    .mlbl {
+      background: #1a1a1a; color: #fff; border: 2px solid #fff;
+      border-radius: 14px; padding: 3px 9px; font-size: 11px; font-weight: 800;
+      box-shadow: 0 2px 8px rgba(0,0,0,.35); white-space: nowrap; cursor: pointer;
+    }
+    .mlbl:hover { background: var(--red); }
+
+    /* Category-colored markers */
+    .ml-破砕 { background: #b45309; }
+    .ml-林業 { background: #15803d; }
+    .ml-選別 { background: #1d4ed8; }
+    .ml-マテ { background: #7c3aed; }
+    .ml-港湾 { background: #0e7490; }
+    .ml-土木 { background: #9f1239; }
+
+    /* Case marker */
+    .cm { white-space: nowrap; display: flex; align-items: center; gap: 5px; cursor: pointer; }
+    .cdot {
+      width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0;
+      background: var(--red); border: 3px solid #fff;
+      box-shadow: 0 2px 8px rgba(0,0,0,.35);
+    }
+    .cname {
+      padding: 3px 9px; border-radius: 999px;
+      background: rgba(255,255,255,.95); border: 1px solid rgba(0,0,0,.12);
+      color: #111; font-weight: 700; font-size: 11px;
+      box-shadow: 0 2px 6px rgba(0,0,0,.15);
+    }
+    .cm:hover .cname { background: #fff; border-color: var(--red); }
+    .cm:hover .cdot  { background: #aa0000; }
+
+    /* Legend */
+    .legend {
+      position: absolute; bottom: 24px; left: 12px; z-index: 1000;
+      background: rgba(255,255,255,.94); border: 1px solid #ddd;
+      border-radius: 12px; padding: 10px 13px; font-size: 11px; line-height: 1.9;
+      box-shadow: 0 2px 12px rgba(0,0,0,.15);
+    }
+    .legend b { display: block; margin-bottom: 4px; font-size: 12px; color: #111; }
+    .leg-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+    /* Mobile */
+    .menu-toggle {
+      display: none; position: fixed; top: 12px; left: 12px; z-index: 300;
+      background: var(--b2); border: 1px solid var(--ln); color: var(--txt);
+      padding: 7px 11px; border-radius: 10px; font-size: 18px; cursor: pointer;
+    }
+    @media (max-width: 760px) {
+      .app-sb { position: fixed; left:0; top:0; bottom:0; transform: translateX(-100%); transition: transform .25s; z-index: 100; }
+      .app-sb.open { transform: translateX(0); }
+      .menu-toggle { display: block; }
+      .mpb { max-height: 130px; }
+      .map-area { min-height: 50vh; }
+      .home-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<button class="menu-toggle" id="menuToggle">☰</button>
+
+<aside class="app-sb" id="appSb">
+  <div class="flag-bar"><span></span><span></span><span></span></div>
+  <div class="brand-inner"><div class="brand-name">サナースツール</div></div>
+  <nav class="app-nav">
+    <div class="nl">ホーム</div>
+    <button class="nb active" data-view="home">
+      <span class="ni">🏠</span><span class="nt">ダッシュボード</span>
+    </button>
+    <div class="nl" style="margin-top:8px">マップツール</div>
+    <button class="nb" data-view="product">
+      <span class="ni">🌍</span><span class="nt">取扱メーカー<br>所在地マップ</span><span class="nc">15社</span>
+    </button>
+    <button class="nb" data-view="cases">
+      <span class="ni">🗾</span><span class="nt">導入事例<br>日本マップ</span><span class="nc">19件</span>
+    </button>
+  </nav>
+  <div class="app-footer">サナース株式会社<br>内部利用ツール</div>
+</aside>
+
+<div class="content">
+
+  <!-- HOME -->
+  <div class="view active" id="view-home">
+    <div class="home-title">サナースツール</div>
+    <div class="home-grid">
+      <div class="home-card" data-view="product">
+        <div class="hci">🌍</div>
+        <div class="hct">取扱メーカー所在地マップ</div>
+        <div class="hcd">欧州・全地域15社の所在地を地図で確認。国・機械分類での絞り込み対応。</div>
+      </div>
+      <div class="home-card" data-view="cases">
+        <div class="hci">🗾</div>
+        <div class="hct">導入事例 日本マップ</div>
+        <div class="hcd">国内19件の導入事例を日本地図上に表示。会社・都道府県・機械で検索可能。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRODUCT MAP -->
+  <div class="view map-view" id="view-product">
+    <div class="mp">
+      <div class="mph">
+        <div class="mpht">🌍 取扱メーカー所在地マップ</div>
+        <div class="mpc">
+          <input type="search" id="prodSearch" placeholder="メーカー名・国・機械分類で検索">
+          <select id="prodCountry"><option value="">すべての国</option></select>
+          <select id="prodCat"><option value="">すべての機械分類</option></select>
+        </div>
+        <div class="ms" id="prodSum"></div>
+      </div>
+      <div class="mpb">
+        <table class="ptbl">
+          <thead id="prodTh"></thead>
+          <tbody id="prodTb"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="map-area">
+      <div id="prodMap"></div>
+      <div class="legend" id="prodLegend">
+        <b>機械分類</b>
+        <div><span class="leg-dot" style="background:#b45309"></span>破砕機・ふるい機</div>
+        <div><span class="leg-dot" style="background:#15803d"></span>林業機械</div>
+        <div><span class="leg-dot" style="background:#1d4ed8"></span>選別機</div>
+        <div><span class="leg-dot" style="background:#7c3aed"></span>マテハン機 / 港湾</div>
+        <div><span class="leg-dot" style="background:#9f1239"></span>土木関連機</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CASE MAP -->
+  <div class="view map-view" id="view-cases">
+    <div class="mp">
+      <div class="mph">
+        <div class="mpht">🗾 導入事例 日本マップ</div>
+        <div class="mpc">
+          <input type="search" id="caseSearch" placeholder="会社名・県・導入機械で検索">
+          <select id="casePref"><option value="">全都道府県</option></select>
+        </div>
+      </div>
+      <div class="stats-row">
+        <div class="sb"><span class="sn" id="caseCount">0</span><span class="sl">表示件数</span></div>
+        <div class="sb"><span class="sn" id="casePrefN">0</span><span class="sl">都道府県</span></div>
+        <div class="sb"><span class="sn" id="caseCityN">0</span><span class="sl">都市</span></div>
+      </div>
+      <div class="mpb"><div class="case-cards" id="caseList"></div></div>
+    </div>
+    <div class="map-area">
+      <div id="caseMap"></div>
+    </div>
+  </div>
+
+</div><!-- /content -->
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ─────────────────────────────────────────────────────────────────────
+// DATA
+// ─────────────────────────────────────────────────────────────────────
+const PROD = [
+  {jp:"ウンタ",          en:"UNTHA",        国:"オーストリア", 都市:"Kuchl",       所在地:"Kellau 141, 5431 Kuchl, Austria",                           分類:"破砕機・ふるい機",       製品:"電気式低速1軸せん断破砕機 XRシリーズ",                    lat:47.626, lng:13.145, url:"https://www.sun-earth.jp/products/producer/untha/"},
+  {jp:"エコフォレスト",   en:"ecoforst",     国:"オーストリア", 都市:"Tragöß",      所在地:"Pichl-Großdorf 49a, A-8612 Tragöß, Austria",                分類:"林業機械",               製品:"T-WINCH（クローラー型タワーヤーダー）",                    lat:47.53,  lng:15.07,  url:"https://www.sun-earth.jp/products/producer/ecoforst/"},
+  {jp:"コンラート",       en:"Konrad",       国:"オーストリア", 都市:"Preitenegg",  所在地:"Oberpreitenegg 52, 9451 Preitenegg, Austria",                分類:"林業機械",               製品:"WOODY / KMR4000U / Highlander",                           lat:46.94,  lng:14.93,  url:"https://www.sun-earth.jp/products/producer/konrad/"},
+  {jp:"マニトウ",         en:"Manitou",      国:"フランス",     都市:"Ancenis",     所在地:"430 rue de l'Aubinière, 44150 Ancenis-Saint-Géréon, France",  分類:"土木関連機",             製品:"テレハンドラー MT625",                                    lat:47.37,  lng:-1.18,  url:"https://www.sun-earth.jp/products/producer/manitou/"},
+  {jp:"MGリサイクリング", en:"MG Recycling", 国:"イタリア",     都市:"Bondeno",     所在地:"Via E. Rossaro 7, 44012 Bondeno (Ferrara), Italy",           分類:"選別機",                 製品:"乾式ナゲット機",                                          lat:44.885, lng:11.415, url:"https://www.sun-earth.jp/products/producer/mg-recycling/"},
+  {jp:"セッピ",           en:"Seppi",        国:"イタリア",     都市:"Caldaro",     所在地:"Zona Artigianale 1, 39052 Caldaro, Italy",                   分類:"林業機械",               製品:"油圧ショベル用マルチャー",                                lat:46.414, lng:11.246, url:"https://www.sun-earth.jp/products/producer/seppi/"},
+  {jp:"BRTハルトナー",    en:"BRT Hartner",  国:"ドイツ",       都市:"Ibbenbüren",  所在地:"Lengericher Straße 1, 49479 Ibbenbüren, Germany",            分類:"選別機",                 製品:"バリスティックセパレーター / ムービングフロアー",          lat:52.276, lng:7.714,  url:"https://www.sun-earth.jp/products/producer/brt-hartner/"},
+  {jp:"アルレコ",         en:"ALLRECO",      国:"ドイツ",       都市:"Velbert",     所在地:"Steinbrink 4, D-42555 Velbert, Germany",                     分類:"破砕機・ふるい機",       製品:"CERシリーズ / AKシリーズ電気式 / SSTシリーズ",            lat:51.35,  lng:7.05,   url:"https://www.sun-earth.jp/products/producer/allreco/"},
+  {jp:"シュタイナート",   en:"STEINERT",     国:"ドイツ",       都市:"Köln",        所在地:"Widdersdorfer Str. 329-331, 50933 Köln, Germany",            分類:"選別機",                 製品:"PLASMAX / Unisort / ISS200 / NES / UME",                  lat:50.945, lng:6.882,  url:"https://www.sun-earth.jp/products/producer/steinert/"},
+  {jp:"シュパレック",     en:"Spaleck",      国:"ドイツ",       都市:"Bocholt",     所在地:"Robert-Bosch-Str. 15, 46397 Bocholt, Germany",              分類:"選別機",                 製品:"3Dスクリーン / フリップフロースクリーン / コンビスクリーン", lat:51.84, lng:6.62,   url:"https://www.sun-earth.jp/products/producer/spaleck/"},
+  {jp:"ゼネボーゲン",     en:"SENNEBOGEN",  国:"ドイツ",       都市:"Straubing",   所在地:"Hebbelstraße 30, 94315 Straubing, Germany",                  分類:"マテハン機 / 港湾荷役機械", 製品:"マテリアルハンドリングマシン（818E・830E・835E・860E 等）", lat:48.881, lng:12.573, url:"https://www.sun-earth.jp/products/producer/sennebogen/"},
+  {jp:"ドップシュタット", en:"Doppstadt",    国:"ドイツ",       都市:"Velbert",     所在地:"Steinbrink 4, D-42555 Velbert, Germany",                     分類:"破砕機・ふるい機",       製品:"INVENTHOR / DWシリーズ / AKシリーズ / SMシリーズ",        lat:51.352, lng:7.052,  url:"https://www.sun-earth.jp/products/producer/doppstadt/"},
+  {jp:"ニホット",         en:"Nihot",        国:"オランダ",     都市:"Amsterdam",   所在地:"Generatorstraat 16, 1014 AT Amsterdam, Netherlands",         分類:"選別機",                 製品:"循環式風力選別機 SDi・DDS シリーズ",                      lat:52.392, lng:4.854,  url:"https://www.sun-earth.jp/products/producer/nihot/"},
+  {jp:"ノイエロ",         en:"NEUERO",       国:"ドイツ",       都市:"Melle",       所在地:"Neuerostraße 1, 49324 Melle, Germany",                       分類:"港湾荷役機械",           製品:"ニューマチックアンローダー",                              lat:52.202, lng:8.34,   url:"https://www.sun-earth.jp/products/producer/neuero/"},
+  {jp:"メンツィムック",   en:"Menzi Muck",   国:"スイス",       都市:"Rüthi",       所在地:"Feffetstrasse 14, 9464 Rüthi, Switzerland",                  分類:"土木関連機",             製品:"4輪多関節型作業機械 スパイダー M545X",                    lat:47.292, lng:9.535,  url:"https://www.sun-earth.jp/products/producer/menzimuck/"},
+];
+
+const CASES = [
+  {名:"明海リサイクルセンター株式会社",   県:"愛知県",   市:"豊橋市",       先:"愛知県豊橋市明海町1番地 トピー工業（株）豊橋製造所内",  分類:"選別機",              機械:"STEINERT ISS200・NES150・UME95、SPALECK コンビスクリーン",                                                         url:"https://www.sun-earth.jp/case/akemirisaikurucenter202604", 日:"2026-04-08", lat:34.707, lng:137.326},
+  {名:"有限会社川井木材",                 県:"高知県",   市:"長岡郡本山町", 先:"高知県長岡郡本山町 山林伐採現場",                        分類:"林業機械 / 破砕機",   機械:"ecoforst T-WINCH、Doppstadt AK565",                                                                              url:"https://www.sun-earth.jp/case/kawaimokuzi202602",          日:"2026-02-25", lat:33.755, lng:133.591},
+  {名:"株式会社アスク",                   県:"京都府",   市:"城陽市",       先:"京都府城陽市 第3工場",                                   分類:"マテハン機 / 選別機",  機械:"STEINERT KSS（4台）・エディーシー・磁選機、SPALECK 3Dスクリーン SEWU2000×6000、SENNEBOGEN 355E（2台）、Nihot SDi800", url:"https://www.sun-earth.jp/case/asuku202512/",               日:"2025-12-24", lat:34.852, lng:135.781},
+  {名:"東港金属株式会社",                 県:"千葉県",   市:"富津市",       先:"千葉県富津市新富52-1 千葉工場",                          分類:"選別機 / マテハン機",  機械:"STEINERT 磁力選別機・渦電流選別機（ブラックアイ）、SENNEBOGEN 830E",                                             url:"https://www.sun-earth.jp/case/20241111",                   日:"2024-11-05", lat:35.314, lng:139.813},
+  {名:"グリーンウッドリサイクル株式会社", 県:"茨城県",   市:"久慈郡大子町", 先:"茨城県久慈郡大子町頃藤5925番地",                         分類:"破砕機・ふるい機",    機械:"Doppstadt Inventhor6",                                                                                           url:"https://www.sun-earth.jp/case/202405121432/",              日:"2024-05-12", lat:36.772, lng:140.383},
+  {名:"株式会社サンフジ",                 県:"静岡県",   市:"御殿場市",     先:"静岡県御殿場市 サンフジウッドリサイクルセンター",          分類:"破砕機・ふるい機",    機械:"Doppstadt SM518.2、AK320",                                                                                       url:"https://www.sun-earth.jp/case/202403151426/",              日:"2024-03-15", lat:35.286, lng:138.907},
+  {名:"中川工業株式会社（後編）",         県:"富山県",   市:"富山市",       先:"富山県富山市内",                                          分類:"破砕機・ふるい機",    機械:"Doppstadt AK640VE（電気式）",                                                                                    url:"https://www.sun-earth.jp/case/202401101415/",              日:"2024-01-10", lat:36.695, lng:137.213},
+  {名:"中川工業株式会社（前編）",         県:"富山県",   市:"富山市",       先:"富山県富山市内",                                          分類:"破砕機・ふるい機",    機械:"Doppstadt AK640VE（電気式）",                                                                                    url:"https://www.sun-earth.jp/case/202401101409/",              日:"2024-01-10", lat:36.699, lng:137.217},
+  {名:"株式会社成島建設",                 県:"徳島県",   市:"徳島市",       先:"徳島県徳島市南昭和町4丁目51-1付近",                       分類:"土木関連機",          機械:"Menzi Muck M545X スパイダー",                                                                                    url:"https://www.sun-earth.jp/case/202310021395/",              日:"2023-10-02", lat:34.057, lng:134.559},
+  {名:"苫小牧埠頭株式会社",               県:"北海道",   市:"苫小牧市",     先:"北海道苫小牧市 苫小牧港エリア",                           分類:"マテハン機",          機械:"SENNEBOGEN 860E",                                                                                                url:"https://www.sun-earth.jp/case/202306021388/",              日:"2023-06-02", lat:42.634, lng:141.605},
+  {名:"株式会社リテック",                 県:"神奈川県", 市:"座間市",       先:"神奈川県座間市小松原1-18-31 座間工場",                    分類:"マテハン機",          機械:"SENNEBOGEN 818E",                                                                                                url:"https://www.sun-earth.jp/case/202305011382/",              日:"2023-05-01", lat:35.498, lng:139.428},
+  {名:"大分バイオマスエナジー合同会社",   県:"大分県",   市:"大分市",       先:"大分県大分市日吉原1番7",                                  分類:"マテハン機",          機械:"SENNEBOGEN 835E",                                                                                                url:"https://www.sun-earth.jp/case/202304071380/",              日:"2023-04-07", lat:33.238, lng:131.78},
+  {名:"トーヨー木材工業株式会社",         県:"大分県",   市:"大分市",       先:"大分県大分市大字久土字花影184-64",                         分類:"破砕機・ふるい機",    機械:"Doppstadt AK640K",                                                                                               url:"https://www.sun-earth.jp/case/202209021358/",              日:"2022-09-02", lat:33.232, lng:131.796},
+  {名:"巖本金属株式会社",                 県:"滋賀県",   市:"愛知郡愛荘町", 先:"滋賀県愛知郡愛荘町長野397 愛知川工場",                    分類:"マテハン機",          機械:"SENNEBOGEN 830E（電気式）",                                                                                      url:"https://www.sun-earth.jp/case/202110251150/",              日:"2021-10-25", lat:35.191, lng:136.214},
+  {名:"飛騨市森林組合",                   県:"岐阜県",   市:"飛騨市",       先:"岐阜県飛騨市古川町上野571-1",                             分類:"林業機械",            機械:"Konrad KMR4000U（自走式クローラー型タワーヤーダー）",                                                             url:"https://www.sun-earth.jp/case/202204281158/",              日:"2022-04-28", lat:36.236, lng:137.186},
+  {名:"大阪運輸株式会社",                 県:"大阪府",   市:"泉大津市",     先:"大阪府泉大津市夕凪町13-5 リプロ南大阪リサイクルセンター",  分類:"選別機",              機械:"Nihot DDS-800i（循環式風力選別機）",                                                                             url:"https://www.sun-earth.jp/case/202201151156/",              日:"2022-01-15", lat:34.507, lng:135.405},
+  {名:"十勝海運株式会社",                 県:"北海道",   市:"広尾郡広尾町", 先:"北海道広尾郡広尾町 十勝港エリア",                         分類:"港湾荷役機械",        機械:"NEUERO ニューマチックアンローダー",                                                                              url:"https://www.sun-earth.jp/case/201911291144/",              日:"2019-11-29", lat:42.289, lng:143.311},
+  {名:"株式会社イーストコア",             県:"宮城県",   市:"岩沼市",       先:"宮城県岩沼市押分字須加原106-15 岩沼ENSA",                 分類:"選別機 / マテハン機",  機械:"Nihot SDS-i、SENNEBOGEN 825M・821M",                                                                             url:"https://www.sun-earth.jp/case/202110151148/",              日:"2021-10-15", lat:38.086, lng:140.869},
+  {名:"有限会社川井木材（旧記事）",       県:"高知県",   市:"長岡郡本山町", 先:"高知県長岡郡本山町",                                       分類:"林業機械",            機械:"ecoforst T-WINCH（クローラー型タワーヤーダー）",                                                                 url:"https://www.sun-earth.jp/case/202109181146/",              日:"2021-09-18", lat:33.759, lng:133.595},
+];
+
+// ─────────────────────────────────────────────────────────────────────
+// HELPERS
+// ─────────────────────────────────────────────────────────────────────
+const esc = s => String(s??'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const low = s => String(s??'').toLowerCase();
+
+function catColor(分類) {
+  if (分類.includes('破砕')) return '#b45309';
+  if (分類.includes('林業')) return '#15803d';
+  if (分類.includes('選別')) return '#1d4ed8';
+  if (分類.includes('マテ') || 分類.includes('港湾')) return '#7c3aed';
+  if (分類.includes('土木')) return '#9f1239';
+  return '#374151';
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// VIEW SWITCHING
+// ─────────────────────────────────────────────────────────────────────
+let prodInited = false, caseInited = false;
+
+function switchView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
+  document.querySelectorAll('.nb[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  document.getElementById('appSb').classList.remove('open');
+
+  if (name === 'product') {
+    if (!prodInited) {
+      // Wait for display:flex to take effect before initializing Leaflet
+      setTimeout(() => { initProdMap(); prodInited = true; }, 50);
+    } else {
+      setTimeout(() => prodMap && prodMap.invalidateSize(), 80);
+    }
+  }
+  if (name === 'cases') {
+    if (!caseInited) {
+      setTimeout(() => { initCaseMap(); caseInited = true; }, 50);
+    } else {
+      setTimeout(() => caseMap && caseMap.invalidateSize(), 80);
+    }
+  }
+}
+
+document.querySelectorAll('[data-view]').forEach(el =>
+  el.addEventListener('click', e => { e.preventDefault(); switchView(el.dataset.view); })
+);
+document.getElementById('menuToggle').addEventListener('click', () =>
+  document.getElementById('appSb').classList.toggle('open')
+);
+
+// ─────────────────────────────────────────────────────────────────────
+// PRODUCT MAP
+// ─────────────────────────────────────────────────────────────────────
+let prodMap, prodLayer, prodMarkers = [];
+
+function initProdMap() {
+  prodMap = L.map('prodMap', { zoomControl: true }).setView([49.5, 9.8], 5);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: 'Leaflet | &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(prodMap);
+
+  prodLayer = L.layerGroup().addTo(prodMap);
+
+  // Populate filters
+  [...new Set(PROD.map(p => p.国))].sort().forEach(c => {
+    const o = document.createElement('option'); o.value = c; o.textContent = c;
+    document.getElementById('prodCountry').appendChild(o);
+  });
+  [...new Set(PROD.flatMap(p => p.分類.split('/').map(x => x.trim())))].sort().forEach(c => {
+    const o = document.createElement('option'); o.value = c; o.textContent = c;
+    document.getElementById('prodCat').appendChild(o);
+  });
+
+  document.getElementById('prodSearch').addEventListener('input', renderProd);
+  document.getElementById('prodCountry').addEventListener('change', renderProd);
+  document.getElementById('prodCat').addEventListener('change', renderProd);
+  renderProd();
+}
+
+function filteredProd() {
+  const q   = low(document.getElementById('prodSearch').value);
+  const cty = document.getElementById('prodCountry').value;
+  const cat = document.getElementById('prodCat').value;
+  return PROD.filter(p => {
+    const blob = low([p.jp, p.en, p.国, p.都市, p.分類, p.製品].join(' '));
+    if (q && !blob.includes(q)) return false;
+    if (cty && p.国 !== cty) return false;
+    if (cat && !p.分類.split('/').map(x => x.trim()).includes(cat)) return false;
+    return true;
+  });
+}
+
+function renderProd() {
+  const data = filteredProd();
+  const uCty = new Set(data.map(p => p.国)).size;
+  const uCat = new Set(data.flatMap(p => p.分類.split('/').map(x => x.trim()))).size;
+  document.getElementById('prodSum').innerHTML =
+    `表示：<b>${data.length}</b> / ${PROD.length}社 &nbsp; 国数：<b>${uCty}</b> &nbsp; 分類数：<b>${uCat}</b>`;
+
+  // Table
+  document.getElementById('prodTh').innerHTML =
+    '<tr>' + ['メーカー名', '国・都市', '機械分類', '代表製品例'].map(c => `<th>${esc(c)}</th>`).join('') + '</tr>';
+  const tb = document.getElementById('prodTb');
+  tb.innerHTML = '';
+  data.forEach(p => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = [
+      `<td><b>${esc(p.jp)}</b><br><span style="color:#6b7280;font-size:11px">${esc(p.en)}</span></td>`,
+      `<td>${esc(p.国)}<br><span style="color:#6b7280;font-size:11px">${esc(p.都市)}</span></td>`,
+      `<td>${p.分類.split('/').map(x => `<span class="badge">${esc(x.trim())}</span>`).join('')}</td>`,
+      `<td>${esc(p.製品)}</td>`
+    ].join('');
+    tr.addEventListener('click', () => {
+      const m = prodMarkers.find(m => m.__p === p);
+      if (m) { prodMap.setView(m.getLatLng(), Math.max(prodMap.getZoom(), 8)); m.openPopup(); }
+    });
+    tb.appendChild(tr);
+  });
+
+  // Map markers
+  prodLayer.clearLayers();
+  prodMarkers = [];
+  data.forEach(p => {
+    const color = catColor(p.分類);
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="mlbl" style="background:${color}">${esc(p.en)}</div>`,
+      iconSize: null,
+      iconAnchor: [0, 14]
+    });
+    const popup =
+      `<div class="popup-title">${esc(p.jp)} / ${esc(p.en)}</div>` +
+      `<div class="popup-row"><b>国・都市：</b>${esc(p.国)} / ${esc(p.都市)}</div>` +
+      `<div class="popup-row"><b>機械分類：</b>${esc(p.分類)}</div>` +
+      `<div class="popup-row"><b>代表製品：</b>${esc(p.製品)}</div>` +
+      `<div class="popup-row"><b>所在地：</b>${esc(p.所在地)}</div>` +
+      `<a class="popup-link" href="${esc(p.url)}" target="_blank" rel="noreferrer">サナース製品ページを開く ↗</a>`;
+    const m = L.marker([p.lat, p.lng], { icon }).bindPopup(popup, { maxWidth: 300 });
+    m.__p = p;
+    // Click marker label → open product page
+    m.on('click', () => window.open(p.url, '_blank', 'noreferrer'));
+    m.addTo(prodLayer);
+    prodMarkers.push(m);
+  });
+
+  if (data.length && prodMap) {
+    const g = L.featureGroup(prodMarkers);
+    prodMap.fitBounds(g.getBounds().pad(0.18));
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// CASE MAP
+// ─────────────────────────────────────────────────────────────────────
+let caseMap, caseGroup, caseMarkers = [];
+
+function initCaseMap() {
+  caseMap = L.map('caseMap', { zoomControl: true }).setView([36.5, 137], 5);
+
+  L.tileLayer('https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: 'Leaflet | <a href="https://maps.gsi.go.jp/development/ichiran.html">地理院タイル</a>'
+  }).addTo(caseMap);
+
+  caseGroup = L.featureGroup().addTo(caseMap);
+
+  // Populate prefecture filter
+  [...new Set(CASES.map(c => c.県))].sort((a, b) => a.localeCompare(b, 'ja')).forEach(p => {
+    const o = document.createElement('option'); o.value = p; o.textContent = p;
+    document.getElementById('casePref').appendChild(o);
+  });
+
+  // Create all markers
+  caseMarkers = CASES.map((d, i) => {
+    const label = d.名.replace(/（.*?）$/, '');
+    const icon = L.divIcon({
+      className: '',
+      html: `<div class="cm"><span class="cdot"></span><span class="cname">${esc(label)}</span></div>`,
+      iconSize: [200, 28],
+      iconAnchor: [9, 14],
+      popupAnchor: [100, -16]
+    });
+    const popup =
+      `<div class="popup-title">${esc(d.名)}</div>` +
+      `<div class="popup-row"><b>県・都市：</b>${esc(d.県)} ${esc(d.市)}</div>` +
+      `<div class="popup-row"><b>導入先：</b>${esc(d.先)}</div>` +
+      `<div class="popup-row"><b>機械分類：</b>${esc(d.分類)}</div>` +
+      `<div class="popup-row"><b>導入機械：</b>${esc(d.機械)}</div>` +
+      `<div style="margin-top:6px;font-size:11px;color:#6b7280">${esc(d.日)}</div>` +
+      `<a class="popup-link" href="${esc(d.url)}" target="_blank" rel="noopener">導入事例を開く ↗</a>`;
+    const m = L.marker([d.lat, d.lng], { icon, riseOnHover: true })
+      .bindPopup(popup, { maxWidth: 310 });
+    // Click marker → open case article directly
+    m.on('click', () => window.open(d.url, '_blank', 'noopener'));
+    m._i = i;
+    m.addTo(caseGroup);
+    return m;
+  });
+
+  caseMap.fitBounds(caseGroup.getBounds(), { padding: [30, 30], maxZoom: 9 });
+
+  document.getElementById('caseSearch').addEventListener('input', renderCases);
+  document.getElementById('casePref').addEventListener('change', renderCases);
+  renderCases();
+}
+
+function filteredCaseIdx() {
+  const q    = low(document.getElementById('caseSearch').value);
+  const pref = document.getElementById('casePref').value;
+  return CASES.map((d, i) => ({ d, i })).filter(({ d }) => {
+    const blob = low([d.名, d.県, d.市, d.分類, d.機械].join(' '));
+    return (!q || blob.includes(q)) && (!pref || d.県 === pref);
+  }).map(x => x.i);
+}
+
+function renderCases() {
+  const idxSet = new Set(filteredCaseIdx());
+  caseMarkers.forEach((m, i) => {
+    if (idxSet.has(i)) { if (!caseGroup.hasLayer(m)) caseGroup.addLayer(m); }
+    else               { if (caseGroup.hasLayer(m))  caseGroup.removeLayer(m); }
+  });
+
+  const arr = [...idxSet];
+  document.getElementById('caseCount').textContent  = arr.length;
+  document.getElementById('casePrefN').textContent  = new Set(arr.map(i => CASES[i].県)).size;
+  document.getElementById('caseCityN').textContent  = new Set(arr.map(i => CASES[i].県 + CASES[i].市)).size;
+
+  document.getElementById('caseList').innerHTML = arr.map(i => {
+    const d = CASES[i];
+    const short = d.機械.length > 44 ? d.機械.substring(0, 44) + '…' : d.機械;
+    return `<div class="cc" data-i="${i}">
+      <div class="cct">${esc(d.名)}</div>
+      <div class="ccm">${esc(d.県)} ${esc(d.市)} &nbsp;|&nbsp; ${esc(d.分類)}<br>${esc(short)}</div>
+    </div>`;
+  }).join('');
+
+  document.querySelectorAll('.cc').forEach(card => {
+    card.addEventListener('click', () => {
+      const i = Number(card.dataset.i);
+      caseMap.setView([CASES[i].lat, CASES[i].lng], 12, { animate: true });
+      caseMarkers[i].openPopup();
+    });
+  });
+
+  const pts = arr.map(i => [CASES[i].lat, CASES[i].lng]);
+  if (pts.length && caseMap) caseMap.fitBounds(pts, { padding: [30, 30], maxZoom: 10 });
+}
+</script>
+</body>
+</html>
